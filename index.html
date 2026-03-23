@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>LuminaAI Ultimate</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+body {
+    margin: 0;
+    font-family: "Segoe UI", sans-serif;
+    background: #343541;
+    color: white;
+    display: flex;
+    height: 100vh;
+}
+
+/* Sidebar */
+.sidebar {
+    width: 260px;
+    background: #202123;
+    display: flex;
+    flex-direction: column;
+    padding: 10px;
+}
+
+.new-chat {
+    background: #19c37d;
+    border: none;
+    padding: 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: bold;
+}
+
+.history {
+    margin-top: 10px;
+    flex: 1;
+    overflow-y: auto;
+}
+
+.history div {
+    padding: 8px;
+    margin-bottom: 5px;
+    background: #2a2b32;
+    border-radius: 5px;
+    cursor: pointer;
+}
+
+/* Main */
+.main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+.header {
+    padding: 12px;
+    text-align: center;
+    border-bottom: 1px solid #444;
+}
+
+/* Chat */
+.chat-box {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px;
+}
+
+.message {
+    max-width: 800px;
+    margin: 10px auto;
+    padding: 12px;
+    border-radius: 8px;
+    position: relative;
+}
+
+.user {
+    background: #444654;
+}
+
+.bot {
+    background: #3a3b45;
+}
+
+/* Copy button */
+.copy-btn {
+    position: absolute;
+    right: 10px;
+    top: 5px;
+    font-size: 12px;
+    cursor: pointer;
+    opacity: 0.6;
+}
+
+.copy-btn:hover {
+    opacity: 1;
+}
+
+/* Input */
+.input-area {
+    display: flex;
+    padding: 10px;
+    border-top: 1px solid #444;
+}
+
+input {
+    flex: 1;
+    padding: 12px;
+    border-radius: 6px;
+    border: none;
+    outline: none;
+}
+
+button {
+    margin-left: 10px;
+    padding: 12px;
+    border: none;
+    border-radius: 6px;
+    background: #19c37d;
+    color: white;
+    cursor: pointer;
+}
+
+/* Typing */
+.typing {
+    text-align: center;
+    opacity: 0.7;
+    font-size: 14px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="sidebar">
+    <button class="new-chat" onclick="newChat()">+ New Chat</button>
+    <div class="history" id="history"></div>
+</div>
+
+<div class="main">
+    <div class="header">🤖 LuminaAI Ultimate</div>
+
+    <div class="chat-box" id="chat"></div>
+    <div id="typing" class="typing" style="display:none;">Typing...</div>
+
+    <div class="input-area">
+        <button onclick="startListening()">🎤</button>
+        <input id="message" placeholder="Speak or type..." />
+        <button onclick="sendMessage()">Send</button>
+    </div>
+</div>
+
+<script>
+let chats = JSON.parse(localStorage.getItem("chats") || "[]");
+let currentChat = [];
+
+renderHistory();
+
+function saveChats() {
+    localStorage.setItem("chats", JSON.stringify(chats));
+}
+
+function newChat() {
+    if (currentChat.length > 0) {
+        chats.push(currentChat);
+        saveChats();
+    }
+    currentChat = [];
+    document.getElementById("chat").innerHTML = "";
+    renderHistory();
+}
+
+function renderHistory() {
+    let history = document.getElementById("history");
+    history.innerHTML = "";
+    chats.forEach((c, i) => {
+        let div = document.createElement("div");
+        div.innerText = "Chat " + (i + 1);
+        div.onclick = () => loadChat(i);
+        history.appendChild(div);
+    });
+}
+
+function loadChat(i) {
+    currentChat = chats[i];
+    let chat = document.getElementById("chat");
+    chat.innerHTML = "";
+    currentChat.forEach(m => addMessage(m.text, m.sender));
+}
+
+async function sendMessage() {
+    let input = document.getElementById("message");
+    let msg = input.value.trim();
+    if (!msg) return;
+
+    addMessage(msg, "user");
+    currentChat.push({text: msg, sender: "user"});
+    input.value = "";
+
+    document.getElementById("typing").style.display = "block";
+
+    let res = await fetch("/chat", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({message: msg})
+    });
+
+    let data = await res.json();
+
+    document.getElementById("typing").style.display = "none";
+
+    addMessage(data.reply, "bot");
+    currentChat.push({text: data.reply, sender: "bot"});
+
+    speak(data.reply); // 🔊 voice reply
+}
+
+function addMessage(text, sender) {
+    let chat = document.getElementById("chat");
+
+    let div = document.createElement("div");
+    div.classList.add("message", sender);
+
+    let copy = document.createElement("span");
+    copy.innerText = "📋";
+    copy.className = "copy-btn";
+    copy.onclick = () => navigator.clipboard.writeText(text);
+
+    div.innerText = text;
+    div.appendChild(copy);
+
+    chat.appendChild(div);
+    chat.scrollTop = chat.scrollHeight;
+}
+
+// 🎤 Voice input
+function startListening() {
+    if (!('webkitSpeechRecognition' in window)) {
+        alert("Voice not supported 😢");
+        return;
+    }
+
+    let recognition = new webkitSpeechRecognition();
+    recognition.lang = "en-IN";
+    recognition.start();
+
+    recognition.onresult = function(event) {
+        let text = event.results[0][0].transcript;
+        document.getElementById("message").value = text;
+        sendMessage();
+    };
+}
+
+// 🔊 Voice output
+function speak(text) {
+    let speech = new SpeechSynthesisUtterance(text);
+    speech.lang = "en-IN";
+    speech.rate = 1;
+    speech.pitch = 1;
+    window.speechSynthesis.speak(speech);
+}
+
+// Enter key
+document.getElementById("message").addEventListener("keypress", e => {
+    if (e.key === "Enter") sendMessage();
+});
+</script>
+
+</body>
+</html>
